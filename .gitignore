@@ -1,0 +1,5 @@
+node_modules
+.DS_Store
+frontend/.angular
+frontend/dist
+frontend/node_modules

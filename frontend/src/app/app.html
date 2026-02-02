@@ -1,0 +1,274 @@
+<div class="app">
+  <header class="header">
+    <div class="brand">
+      <div>
+        <h1>SubSentry</h1>
+        <div class="kicker">Find renewals fast • stay ahead of trials • local-first</div>
+      </div>
+      <div class="tag">No bank login required</div>
+    </div>
+
+    <section class="hero">
+      <div class="heroTop">
+        <div>
+          <div class="kicker">Next renewal</div>
+          <div class="heroTitle">{{ nextRenewalTitle() }}</div>
+          <div class="countdown">{{ nextRenewalCountdown() }}</div>
+        </div>
+        <button class="smallBtn" (click)="openAdd('manual')">+ Quick add</button>
+      </div>
+
+      <div class="statRow">
+        <div class="stat">
+          <div class="label">Monthly burn (estimated)</div>
+          <div class="value">{{ monthlyBurnLabel() }}</div>
+        </div>
+        <div class="stat">
+          <div class="label">Saved (canceled)</div>
+          <div class="value">{{ savedLabel() }}</div>
+        </div>
+      </div>
+    </section>
+  </header>
+
+  <main class="main">
+    <div class="grid">
+      <section class="card">
+        <div class="cardHeader">
+          <h2>Upcoming timeline</h2>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button class="smallBtn" (click)="openAdd('ocr')">Scan screenshot</button>
+            <button class="smallBtn" (click)="exportIcs()">Export .ics</button>
+          </div>
+        </div>
+
+        <div class="timeline">
+          @if (sortedItems().length === 0) {
+            <div class="notice" style="padding: 10px 0;">
+              Add a subscription manually or scan a screenshot. We’ll surface your next renewal and keep the math transparent.
+            </div>
+          }
+
+          @for (item of sortedItems(); track item.id; let i = $index) {
+            <div class="item" (click)="select(item.id)" style="cursor:pointer;">
+              <div class="dotCol">
+                <div class="dot"></div>
+                @if (i < sortedItems().length - 1) {
+                  <div class="line"></div>
+                }
+              </div>
+              <div>
+                <div class="row">
+                  <div class="merchant">{{ item.merchant }}</div>
+                  <div class="badge" [class.soon]="daysUntilIso(item.nextRenewalIso) <= 3 && item.status==='active'" [class.canceled]="item.status==='canceled'">
+                    {{ badgeLabel(item) }}
+                  </div>
+                </div>
+                <div class="meta">
+                  {{ item.nextRenewalIso }} • {{ money(item.amount, item.currency) }} • {{ item.cadence }}
+                  @if (item.evidence?.source === 'ocr') { <span> • scanned</span> }
+                  @if (item.status === 'canceled') { <span> • canceled</span> }
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+
+      <aside class="card">
+        <div class="cardHeader">
+          <h2>Details</h2>
+          <button class="smallBtn" (click)="shareWin()">Share win</button>
+        </div>
+        <div class="panel">
+          @if (!selected()) {
+            <div class="notice">Tap an item in the timeline to see details and take action.</div>
+          } @else {
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+              <div>
+                <div class="kicker">Merchant</div>
+                <div style="font-weight:650; font-size:16px; margin-top:2px;">{{ selected()!.merchant }}</div>
+              </div>
+              <div class="badge" [class.canceled]="selected()!.status==='canceled'">{{ selected()!.status }}</div>
+            </div>
+
+            <div class="hr"></div>
+
+            <div class="row2">
+              <div class="field">
+                <label>Amount</label>
+                <input type="number" step="0.01" [value]="selected()!.amount" (input)="updateSelected({ amount: asNumber($any($event.target).value) })" />
+              </div>
+              <div class="field">
+                <label>Currency</label>
+                <select [value]="selected()!.currency" (change)="updateSelected({ currency: $any($event.target).value })">
+                  @for (c of currencies; track c) { <option [value]="c">{{ c }}</option> }
+                </select>
+              </div>
+            </div>
+
+            <div class="row2">
+              <div class="field">
+                <label>Cadence</label>
+                <select [value]="selected()!.cadence" (change)="updateSelected({ cadence: $any($event.target).value })">
+                  <option value="weekly">weekly</option>
+                  <option value="monthly">monthly</option>
+                  <option value="yearly">yearly</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Next renewal</label>
+                <input type="date" [value]="selected()!.nextRenewalIso" (change)="updateSelected({ nextRenewalIso: $any($event.target).value })" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Note (cancel link, reason, etc.)</label>
+              <textarea [value]="selected()!.note || ''" (input)="updateSelected({ note: $any($event.target).value })"></textarea>
+            </div>
+
+            <div class="privacy">
+              <b>Privacy:</b> SubSentry stores your list in your browser (localStorage). Screenshots are processed on-device via OCR.
+              No bank login required.
+            </div>
+          }
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div class="bottomBar">
+    <div class="bottomInner">
+      <button class="actionBtn danger" [disabled]="!selected()" (click)="cancelSelected()">Cancel</button>
+      <button class="actionBtn" [disabled]="!selected()" (click)="keepSelected()">Keep</button>
+      <button class="actionBtn primary" (click)="openAdd('manual')">Remind / Add</button>
+    </div>
+  </div>
+
+  @if (modalOpen()) {
+    <div class="modalOverlay" (click)="closeModal()">
+      <div class="modal" (click)="$event.stopPropagation()">
+        <div class="modalHeader">
+          <h3>{{ modalTitle() }}</h3>
+          <button class="smallBtn" (click)="closeModal()">Close</button>
+        </div>
+        <div class="modalBody">
+          @if (modalMode() === 'manual') {
+            <div class="notice">Quick-add a subscription. Keep it rough — you can refine in Details.</div>
+            <div class="row2" style="margin-top: 10px;">
+              <div class="field">
+                <label>Merchant</label>
+                <input [value]="draftMerchant()" (input)="draftMerchant.set($any($event.target).value)" placeholder="Netflix" />
+              </div>
+              <div class="field">
+                <label>Amount</label>
+                <input type="number" step="0.01" [value]="draftAmount()" (input)="draftAmount.set(asNumber($any($event.target).value))" placeholder="9.99" />
+              </div>
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label>Currency</label>
+                <select [value]="draftCurrency()" (change)="draftCurrency.set($any($event.target).value)">
+                  @for (c of currencies; track c) { <option [value]="c">{{ c }}</option> }
+                </select>
+              </div>
+              <div class="field">
+                <label>Cadence</label>
+                <select [value]="draftCadence()" (change)="draftCadence.set($any($event.target).value)">
+                  <option value="weekly">weekly</option>
+                  <option value="monthly">monthly</option>
+                  <option value="yearly">yearly</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label>Next renewal</label>
+              <input type="date" [value]="draftNextIso()" (change)="draftNextIso.set($any($event.target).value)" />
+            </div>
+            <div style="display:flex; gap:10px; margin-top: 10px;">
+              <button class="actionBtn primary" (click)="createFromDraft('manual')">Add</button>
+              <button class="actionBtn" (click)="seedExamples()">Seed demo data</button>
+            </div>
+          }
+
+          @if (modalMode() === 'ocr') {
+            <div class="notice">
+              Upload a screenshot (SMS/email receipt). SubSentry runs OCR in your browser and suggests merchant/amount/cadence.
+              Tip: the clearer the screenshot, the better the extraction.
+            </div>
+            <div class="field" style="margin-top:10px;">
+              <label>Screenshot</label>
+              <input type="file" accept="image/*" (change)="onFilePicked($event)" />
+            </div>
+
+            @if (ocrBusy()) {
+              <div class="notice" style="margin-top:10px;">Scanning… this can take ~10–30s on first run.</div>
+            }
+
+            @if (ocrText()) {
+              <div class="hr"></div>
+              <div class="notice">Suggestion (editable):</div>
+              <div class="row2" style="margin-top: 10px;">
+                <div class="field">
+                  <label>Merchant</label>
+                  <input [value]="draftMerchant()" (input)="draftMerchant.set($any($event.target).value)" />
+                </div>
+                <div class="field">
+                  <label>Amount</label>
+                  <input type="number" step="0.01" [value]="draftAmount()" (input)="draftAmount.set(asNumber($any($event.target).value))" />
+                </div>
+              </div>
+              <div class="row2">
+                <div class="field">
+                  <label>Currency</label>
+                  <select [value]="draftCurrency()" (change)="draftCurrency.set($any($event.target).value)">
+                    @for (c of currencies; track c) { <option [value]="c">{{ c }}</option> }
+                  </select>
+                </div>
+                <div class="field">
+                  <label>Cadence</label>
+                  <select [value]="draftCadence()" (change)="draftCadence.set($any($event.target).value)">
+                    <option value="weekly">weekly</option>
+                    <option value="monthly">monthly</option>
+                    <option value="yearly">yearly</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label>Next renewal</label>
+                <input type="date" [value]="draftNextIso()" (change)="draftNextIso.set($any($event.target).value)" />
+              </div>
+
+              <div style="display:flex; gap:10px; margin-top: 10px;">
+                <button class="actionBtn primary" (click)="createFromDraft('ocr')">Add from scan</button>
+                <button class="actionBtn" (click)="toggleRaw()">{{ showRaw() ? 'Hide raw OCR' : 'Show raw OCR' }}</button>
+              </div>
+
+              @if (showRaw()) {
+                <div class="field" style="margin-top:10px;">
+                  <label>Raw OCR text (read-only)</label>
+                  <textarea [value]="ocrText()" readonly></textarea>
+                </div>
+              }
+            }
+          }
+
+          <div class="hr"></div>
+          <div style="display:flex; gap:10px; flex-wrap: wrap;">
+            <button class="smallBtn" (click)="downloadJson()">Export JSON</button>
+            <label class="smallBtn" style="cursor:pointer;">
+              Import JSON
+              <input style="display:none" type="file" accept="application/json" (change)="importJsonFile($event)" />
+            </label>
+            <button class="smallBtn" (click)="clearAll()">Reset app</button>
+          </div>
+
+          <div class="notice" style="margin-top:10px;">
+            <b>Reminder note:</b> This demo can’t schedule system notifications on GitHub Pages. Use “Remind” as an action tracker
+            and export to Calendar (<kbd>.ics</kbd>) for real reminders.
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+</div>
