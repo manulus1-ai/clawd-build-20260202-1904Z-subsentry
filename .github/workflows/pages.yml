@@ -36,6 +36,10 @@ jobs:
         working-directory: frontend
         run: npm run build -- --base-href "/${{ github.event.repository.name }}/"
 
+      - name: SPA fallback (404.html)
+        working-directory: frontend
+        run: cp dist/subsentry/browser/index.html dist/subsentry/browser/404.html
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
